@@ -1,42 +1,46 @@
 ---
 name: write-model-docs
-description: Write or review reproducible documentation of numerical methodologies implemented in Python.
+description: Write or review reproducible documentation of numerical methodologies.
 ---
 
-## Write new document workflow
+## Write new document
 
 When writing a new methodology document, follow this workflow:
 
-1. Inspect relevant code, tests, and existing model documentation. 
+1. Inspect the relevant code, tests, and existing model documentation.
 2. If the code implements a specific peer-reviewed methodology, collect the relevant articles*.
-3. Ask the user to confirm the identified source and request any additional clarification before proceeding.
-4. Document the implemented methodology following the template structure and guidelines.
-5. Ask a new agent to review the written document (see Review existing document workflow) and fix the gaps.
+3. Ask the user to confirm the identified sources and provide any additional clarification before proceeding.
+4. Document the implemented methodology using the template and guidelines in Section C.
+5. Ask a new agent to review the completed document using the workflow in Section B and address any identified gaps.
 6. Save the document in `./docs/methodology/<method>.md`.
 
 \* Some articles are available in `./docs/articles/`.
 
-## Review existing document workflow
+## Review existing document
 
 When reviewing an existing methodology document, follow this workflow:
 
-1. Verify that the document follows the template structure and guidelines.
-2. Verify if the information in the document is sufficient to reproduce the methodology.
-3. Detect discrepancies between the documented methodology and what is implemented in the code.
-4. Verify all limitations and deviations from the cited peer-reviewed methods are clearly stated.
-5. Report the gaps without editing the document.
+1. In an isolated sandbox, reimplement the methodology using only the document and its listed references.
+2. Compare the new reimplementation with the repository implementation, reproduce key results, and run the relevant tests.
+3. Check the document against the template format and the list of guidelines (see Section C).
+4. Report inaccuracies, ambiguities, and omissions without editing the document.
 
-## Model Documentation Guidelines
+## C. Model Documentation Guidelines
 
-Documentation of a numerical methodology must follow the template and adhere to the following guidelines.
+Documentation of a numerical methodology must follow the template and adhere to the following guidelines. Its
+primary purpose is to enable reproducibility, not to provide a comprehensive implementation overview.
 
-- Keep the document self-contained and as concise as possible.
-- Document what is implemented in the code, not what is described in the docstrings/comments.
-- Document the methodology in a way that allows the reader to reproduce it.
+- Keep the document self-contained and as concise as possible without sacrificing clarity.
+- Document what is implemented in the code, rather than relying on docstrings or comments.
+- Document the methodology so that readers can reproduce it using only the document and its listed references.
+- Clearly cite sources and state all limitations and deviations from the cited peer-reviewed methods.
 - Use the same notation as the cited sources where practical, and be consistent throughout the document.
-- Describe how model correctness is verified in the unit/integration tests.
+- Keep the "Methodology" section implementation-agnostic and focused on the underlying numerical procedures.
+- If the rationale for choosing a particular technique is recorded in a decision document, reference that document.
+- Describe how model correctness is verified in unit and integration tests (ignore generic API contract tests).
 - List relevant scripts and notebooks from `./examples/` and `./scripts/` that demonstrate the methodology.
-- Use Markdown and LaTeX for equations, using the `$...$` and `$$...$$` delimiters.
+- Cite every source in the reference list at least once in the text, using numerical citation style (e.g., [1]).
+- Use Markdown and LaTeX for equations, with the `$...$` and `$$...$$` delimiters.
 - Use a soft limit of 120 characters per line for readability.
 
 ### Template
@@ -44,26 +48,32 @@ Documentation of a numerical methodology must follow the template and adhere to 
 # `<Method>`
 
 ## Purpose and Scope
-[Short summary and table listing the main public API functions (with hyperlinks)]
-
-   | Main public API | Module | Responsibility |
-   |---|---|---|
+[Provide a short summary.]
 
 ## Methodology
 
 ### Theoretical Framework
-[Describe the mathematical model, its assumptions, and limitations]
+[Describe the mathematical model, its assumptions, and its limitations.]
 
 ### Numerical Procedures
-[Describe the numerical algorithms, including the inputs, outputs, ordered steps, hyperparameters, and defaults.]
+[Describe the numerical algorithms, including the inputs, outputs, ordered steps, and hyperparameters.]
 
-## Validation ([% of test coverage])
-[Describe how the numerical correctness of the methodology is validated]
+## Implementation
+[Provide a table listing the main public API functions, with hyperlinks.]
 
-## Scripts and Examples
-[List relevant tasks, examples, and notebooks]
+   | Main public API | Module | Responsibility |
+   |---|---|---|
+
+### Validation
+[Describe how the numerical correctness of the methodology is validated.]
+
+### Scripts and Examples
+[List relevant tasks, examples, and notebooks.]
+
+### Configuration
+[List relevant default parameters and configurations used in major tasks.]
 
 ## References
-[Only references that are cited. Include DOI or URL if available]
+[List only cited references. Include a DOI or URL where available.]
 
 ```
