@@ -7,6 +7,7 @@ The paper's scaling exponents $\beta$ and $\delta$ are named ``k_exp`` and
 ``eta_exp`` here, because ``beta`` already denotes the VGSI factor loading; the
 forward-variance mean-reversion timescale $\ell$ is ``variance_timescale``. The integrated
 variance clock is written $\vartheta$ to distinguish it from the VG drift $\theta$.
+An optional time shift regularizes only the $\eta$ power law at short maturities.
 
     Azzone, M., & Baviera, R. (2022). Additive normal tempered stable processes for equity
     derivatives and power-law scaling. Quantitative Finance, 22(3), 501-518.
@@ -29,17 +30,21 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class AdditiveVGScaling:
-    r"""Power-law exponents and variance mean-reversion timescale shared by all factors.
+    r"""Power-law exponents and variance-clock settings shared by all factors.
 
     Attributes:
         k_exp: Paper's $\beta$: $\hat k(\tau) = \bar k\,\vartheta(\tau)^{\beta}$, $0 < \beta \le 1$.
         eta_exp: Paper's $\delta$: $\eta(\tau) = \bar\eta\,\vartheta(\tau)^{\delta}$, $-\beta < \delta \le 0$.
         variance_timescale: Forward-variance mean-reversion timescale $\ell$ in years.
+        eta_time_shift: Non-negative maturity shift $\tau_0$ in years used only in
+            $\eta(\tau) = \bar\eta\,\vartheta(\tau + \tau_0)^{\delta}$. Zero recovers
+            the original Azzone--Baviera power law exactly.
     """
 
     k_exp: float = 1.0
     eta_exp: float = -0.5
     variance_timescale: float = 1.0
+    eta_time_shift: float = 0.0
 
     def __post_init__(self) -> None:
         if not np.isfinite(self.k_exp) or not 0.0 < self.k_exp <= 1.0:
@@ -50,6 +55,9 @@ class AdditiveVGScaling:
             raise ValueError(msg)
         if not np.isfinite(self.variance_timescale) or self.variance_timescale <= 0.0:
             msg = "variance_timescale must be finite and positive."
+            raise ValueError(msg)
+        if not np.isfinite(self.eta_time_shift) or self.eta_time_shift < 0.0:
+            msg = "eta_time_shift must be finite and non-negative."
             raise ValueError(msg)
 
 
@@ -98,8 +106,8 @@ def vg_params_at_tau(
 ) -> tuple[FloatArray, FloatArray, FloatArray]:
     r"""Return the standard VG parameters $(\sigma_\tau, \nu_\tau, \theta_\tau)$ (appendix eq. 4).
 
-    With $\sigma_\tau^2 = \vartheta(\tau)/\tau$, $\hat k = \bar k\vartheta^{\beta}$ and
-    $\eta = \bar\eta\vartheta^{\delta}$: $\nu_\tau = \hat k/\sigma_\tau^2$ and
+    With $\sigma_\tau^2 = \vartheta(\tau)/\tau$, $\hat k = \bar k\vartheta(\tau)^{\beta}$ and
+    $\eta = \bar\eta\vartheta(\tau + \tau_0)^{\delta}$: $\nu_\tau = \hat k/\sigma_\tau^2$ and
     $\theta_\tau = -(\tfrac12 + \eta)\sigma_\tau^2$. All inputs broadcast together.
     """
     v0_arr, k_bar_arr, eta_bar_arr, v_inf_arr, tau_arr = np.broadcast_arrays(
@@ -109,7 +117,17 @@ def vg_params_at_tau(
     sigma_sq = clock / tau_arr
     sigma = np.sqrt(sigma_sq)
     nu = k_bar_arr * clock**scaling.k_exp / sigma_sq
-    eta = eta_bar_arr * clock**scaling.eta_exp
+    eta_clock = (
+        clock
+        if scaling.eta_time_shift == 0.0
+        else integrated_variance(
+            tau_arr + scaling.eta_time_shift,
+            v0_arr,
+            v_inf_arr,
+            scaling.variance_timescale,
+        )
+    )
+    eta = eta_bar_arr * eta_clock**scaling.eta_exp
     theta = -(0.5 + eta) * sigma_sq
     return sigma, nu, theta
 
@@ -143,6 +161,16 @@ def params_from_reference(
         msg = "The reference slice implies non-positive v0; choose v_inf consistent with sigma at tau_ref."
         raise ValueError(msg)
     clock = tau_ref * sigma_sq
+    eta_clock = (
+        clock
+        if scaling.eta_time_shift == 0.0
+        else integrated_variance(
+            tau_ref + scaling.eta_time_shift,
+            v0,
+            v_inf,
+            scaling.variance_timescale,
+        )
+    )
     eta_ref = -reference.theta / sigma_sq - 0.5
     if eta_ref <= 0.0:
         msg = "The reference slice implies non-positive eta_bar; theta must satisfy theta < -sigma**2 / 2."
@@ -150,6 +178,6 @@ def params_from_reference(
     return AdditiveVGParams(
         v0=float(v0),
         k_bar=float(reference.nu * sigma_sq / clock**scaling.k_exp),
-        eta_bar=float(eta_ref / clock**scaling.eta_exp),
+        eta_bar=float(eta_ref / eta_clock**scaling.eta_exp),
         v_inf=float(v_inf),
     )
