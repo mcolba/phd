@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
 _RUN_KEY = contextvars.ContextVar("calibration_run_key", default="-")
+_DEFAULT_LOGGING_PATH = Path(__file__).resolve().parents[2] / "results" / "logging"
 
 
 class _RunKeyFilter(logging.Filter):
@@ -35,24 +36,22 @@ class _TqdmLoggingHandler(logging.Handler):
 def configure_calibration_logging(
     log_file_name: str,
     *,
+    path: Path = _DEFAULT_LOGGING_PATH,
     file_level: int | str = logging.WARNING,
     stream_level: int | str = logging.WARNING,
 ) -> Path:
     """Configure file and progress-safe stream logging for a calibration script.
 
     Args:
-        log_file_name: Log filename without directory components.
+        log_file_name: Filename appended to ``path``.
+        path: Directory in which the log file is written.
         file_level: Minimum level written to the log file.
         stream_level: Minimum level written to the terminal.
 
     Returns:
         Path of the configured log file.
     """
-    if not log_file_name or Path(log_file_name).name != log_file_name:
-        msg = "log_file_name must be a file name without directory components"
-        raise ValueError(msg)
-    project_root = Path(__file__).resolve().parents[2]
-    log_file_path = project_root / "results" / "logging" / log_file_name
+    log_file_path = path / log_file_name
     log_file_path.parent.mkdir(parents=True, exist_ok=True)
     run_key_filter = _RunKeyFilter()
 
