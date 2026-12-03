@@ -262,3 +262,29 @@ def implied_black_vol(
         )
 
     return iv.reshape(price.shape)
+
+
+def implied_black_vol_otm(
+    call_price: ArrayLike,
+    fwd: ArrayLike,
+    strike: ArrayLike,
+    tau: ArrayLike,
+    disc: ArrayLike,
+) -> np.ndarray:
+    """Invert call prices on the out-of-the-money side; NaN where no finite positive IV exists."""
+    call = np.asarray(call_price, dtype=float)
+    fwd_b, strike_b, tau_b, disc_b = (
+        np.broadcast_to(np.asarray(x, dtype=float), call.shape) for x in (fwd, strike, tau, disc)
+    )
+    is_call = strike_b >= fwd_b
+    otm_price = np.where(is_call, call, call - disc_b * (fwd_b - strike_b))
+    valid = np.isfinite(otm_price) & (otm_price > 0.0)
+    iv = np.full(call.shape, np.nan)
+    if np.any(valid):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            iv[valid] = implied_black_vol(
+                otm_price[valid], fwd_b[valid], strike_b[valid], tau_b[valid], disc_b[valid], is_call=is_call[valid]
+            )
+    iv[~np.isfinite(iv) | (iv <= 0.0)] = np.nan
+    return iv
