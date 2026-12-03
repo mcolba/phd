@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any, TypeAlias
 
 import jax
 import numpy as np
-from scipy.special import gammainc
+from scipy.special import gammainc, gammaincinv
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -350,6 +350,12 @@ def apply_esscher_tilt(
     return sigma_p, nu_arr.copy(), theta_p
 
 
+def vg_increment(sigma: ArrayLike, theta: ArrayLike, clock: ArrayLike, z: ArrayLike) -> FloatArray:
+    r"""Return $\theta H + \sigma\sqrt{H} Z$ for given clocks $H$ and standard normal drivers $Z$."""
+    sigma_arr, theta_arr, clock_arr, z_arr = _as_arrays(sigma, theta, clock, z)
+    return theta_arr * clock_arr + sigma_arr * np.sqrt(clock_arr) * z_arr
+
+
 def sample_vg_increment_with_clock(
     sigma: ArrayLike,
     nu: ArrayLike,
@@ -367,8 +373,7 @@ def sample_vg_increment_with_clock(
     clock = np.full(nu_arr.shape, float(dt))
     gamma = nu_arr > SMALL_NU
     clock[gamma] = rng.gamma(shape=dt / nu_arr[gamma], scale=nu_arr[gamma])
-    increment = theta_arr * clock + sigma_arr * np.sqrt(clock) * z_arr
-    return increment, clock
+    return vg_increment(sigma_arr, theta_arr, clock, z_arr), clock
 
 
 def sample_vg_increment(
@@ -395,3 +400,25 @@ def vg_clock_pit(nu: ArrayLike, dt: float, clock: ArrayLike) -> FloatArray:
     gamma = nu_arr > SMALL_NU
     uniform[gamma] = gammainc(dt / nu_arr[gamma], clock_arr[gamma] / nu_arr[gamma])
     return uniform
+
+
+def vg_clock_from_pit(nu: ArrayLike, dt: float, uniform: ArrayLike) -> FloatArray:
+    r"""Invert :func:`vg_clock_pit`: $H = F^{-1}_{\Gamma(\Delta/\nu,\nu)}(u)$.
+
+    Brownian-limit coordinates return ``dt`` regardless of ``u``. Non-degenerate
+    coordinates require ``u`` strictly inside ``(0, 1)`` so the clock is finite and positive.
+    """
+    nu_arr, u_arr = _as_arrays(nu, uniform)
+    if not np.all(np.isfinite(u_arr)) or np.any(u_arr < 0.0) or np.any(u_arr > 1.0):
+        msg = "uniform must contain finite values in [0, 1]."
+        raise ValueError(msg)
+    clock = np.full(nu_arr.shape, float(dt))
+    gamma = nu_arr > SMALL_NU
+    if np.any(u_arr[gamma] <= 0.0) or np.any(u_arr[gamma] >= 1.0):
+        msg = "uniform must lie strictly inside (0, 1) wherever nu exceeds the Brownian limit."
+        raise ValueError(msg)
+    clock[gamma] = nu_arr[gamma] * gammaincinv(dt / nu_arr[gamma], u_arr[gamma])
+    if not np.all(np.isfinite(clock)) or np.any(clock <= 0.0):
+        msg = "Inverted Gamma clocks must be finite and positive; check nu and the PIT values."
+        raise ValueError(msg)
+    return clock

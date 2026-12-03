@@ -183,36 +183,6 @@ def esscher_tilt(params: CGMYParams, h: float) -> CGMYParams:
     return CGMYParams(c=params.c, g=params.g + h, m=params.m - h)
 
 
-@dataclass(frozen=True, slots=True)
-class FactorMomentFit:
-    r"""OLS factor fit with residual symmetric-VG moment estimates.
-
-    Attributes:
-        intercept: Estimated regression intercept (per-period drift).
-        factor_loading: Estimated factor loading $\beta$ on index returns.
-        residual_sigma: Annualised residual volatility.
-        residual_nu: Annualised residual VG variance rate, derived from the
-            excess kurtosis of the regression residuals.
-        residual_theta: Residual VG skew; zero under the symmetric residual
-            assumption of Carr-Madan (2012).
-    """
-
-    intercept: float
-    factor_loading: float
-    residual_sigma: float
-    residual_nu: float
-    residual_theta: float = 0.0
-
-    @property
-    def residual_params(self) -> VGParams:
-        """Return the residual VG parameters implied by the fit."""
-        return VGParams(
-            sigma=self.residual_sigma,
-            nu=self.residual_nu,
-            theta=self.residual_theta,
-        )
-
-
 # --------------------------------------------------------------------------------------
 # Model functions shared by the NumPy and JAX pricers (no validation)
 # --------------------------------------------------------------------------------------
