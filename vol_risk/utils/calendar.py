@@ -1,6 +1,6 @@
 import pandas as pd
 
-from vol_risk.protocols import DayCountCalendar
+from vol_risk.utils._protocols import DayCountCalendar
 
 
 class Actual365Fixed(DayCountCalendar):
