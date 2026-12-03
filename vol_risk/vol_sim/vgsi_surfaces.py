@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from vol_risk.models.black76 import implied_black_vol_otm
+from vol_risk.models.linear import make_simple_linear_market
 from vol_risk.models.numerical.fourier.quad import QuadEngineParams
 from vol_risk.models.vg_base import VGParams, check_vg_moments
 from vol_risk.models.vg_term import vg_params_at_tau
@@ -163,7 +164,7 @@ def _normalized_strikes(config: VGSIEngineConfig, q: float) -> FloatArray:
     if config.grid.moneyness_type == "ks":
         taus = np.asarray(config.grid.taus)[:, None]
         return np.asarray(config.grid.moneyness)[None, :] * np.exp(-(config.r - q) * taus)
-    return config.grid.strikes(1.0, 0.0, 0.0)
+    return config.grid.strikes(make_simple_linear_market(spot=1.0))
 
 
 def _prepare_surface_pricers(

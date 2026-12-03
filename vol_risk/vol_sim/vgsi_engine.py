@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, TypeAlias
 import numpy as np
 
 from vol_risk.models.black76 import implied_black_vol_otm
+from vol_risk.models.linear import make_simple_linear_market
 from vol_risk.models.vg_base import (
     VGParams,
     apply_esscher_tilt,
@@ -849,6 +850,8 @@ def price_surfaces(config: VGSIEngineConfig, states: FloatArray, *, quad_fallbac
     if states.ndim != 2 or states.shape[1] != config.n_state:
         msg = f"states must have shape (n_dates, {config.n_state})."
         raise ValueError(msg)
+    index_lin_mkt = make_simple_linear_market(spot=config.spot, r=config.r, q=config.q_idx)
+    name_lin_mkt = make_simple_linear_market(spot=config.spot, r=config.r, q=config.q_sn)
     if config.fft.grid_type == "aligned" or config.grid.moneyness_type not in {"base", "k"}:
         from vol_risk.vol_sim.vgsi_surfaces import price_surface_batch  # noqa: PLC0415
 
@@ -856,8 +859,8 @@ def price_surfaces(config: VGSIEngineConfig, states: FloatArray, *, quad_fallbac
         return SurfaceResult(
             index_iv=surfaces.index_iv,
             name_iv=np.moveaxis(surfaces.name_iv, 1, 0),
-            index_strikes=config.grid.strikes(config.spot, config.r, config.q_idx),
-            name_strikes=config.grid.strikes(config.spot, config.r, config.q_sn),
+            index_strikes=config.grid.strikes(index_lin_mkt),
+            name_strikes=config.grid.strikes(name_lin_mkt),
         )
     taus = np.asarray(config.grid.taus, dtype=float)
     beta = np.asarray(config.beta, dtype=float)
@@ -880,8 +883,8 @@ def price_surfaces(config: VGSIEngineConfig, states: FloatArray, *, quad_fallbac
         context="VGSI name surfaces",
     )
 
-    index_strikes = config.grid.strikes(config.spot, config.r, config.q_idx)
-    name_strikes = config.grid.strikes(config.spot, config.r, config.q_sn)
+    index_strikes = config.grid.strikes(index_lin_mkt)
+    name_strikes = config.grid.strikes(name_lin_mkt)
 
     laws = np.concatenate((index_vg[:, None], residual_vg), axis=1)
     if config.fft.decay_policy == "fixed":
