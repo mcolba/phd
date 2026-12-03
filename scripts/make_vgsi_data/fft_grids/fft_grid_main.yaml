@@ -1,0 +1,14 @@
+grid_type: regular
+decay_policy: fixed
+damping: 0.01
+base_grid_size: 32_768
+alias_tol: 1.0e-3
+fixed_tail_rates: [
+  1.1373,
+  0.7661,
+  0.6067,
+  0.4190,
+  0.3473,
+  0.3074,
+  0.2623,
+]

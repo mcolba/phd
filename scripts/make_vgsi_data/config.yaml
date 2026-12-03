@@ -1,0 +1,90 @@
+run:
+  # Each run is stored under output/run_id; relative output paths resolve from the repository root.
+  run_id: main
+  output: data/derived/vgsi_market_data
+  training_steps: 2000
+  testing_steps: 5000
+  burn_in: 250
+  chunk_size: 32
+  overwrite: false
+  file_log_level: INFO
+  stream_log_level: WARNING
+  file_log_path: logs/vgsi_sim.log
+
+model:
+  n_paths: 30
+  seed: 1992  # Starting seed: path i uses seed + i.
+  dt: 0.003968253968253968 # 1 / 252 years
+  tau_ref: 0.041666666666666664 # 0.5 / 12 years
+  vol_floor: 0.10
+  spot: 100.0
+  r: 0.0
+  q_idx: 0.0
+  q_sn: 0.0
+
+  # Share one inverse-Gaussian scale across residual v0 innovations only.
+  # The dedicated dependence stream leaves Gaussian state/return and Gamma streams unchanged.
+  residual_dependence:
+    distribution: gaussian # gaussian or shared_nig
+    inverse_gaussian_shape: 8.0
+
+  # Reference VG slices are specified at tau_ref.
+  # VAR a/d order: log(v0 - vol_floor**2), log(k_bar), log(eta_bar), log(v_inf - vol_floor**2).
+  # corr shock order: u_v0, u_k_bar, u_eta_bar, u_v_inf, Z (return driver).
+  # Each factor has an independent shock block; names share the beta-loaded index.
+  index:
+    reference:
+      sigma: 0.18
+      nu: 0.05
+      theta: -0.4
+    v_inf: 0.04000000000000001 # 0.20**2
+    premium: 0.04
+    dynamics:
+      # Per-step persistence a and innovation scales d; the mean is derived from reference and v_inf.
+      a: [0.995, 0.995, 0.995, 0.986]
+      d: [0.13, 0.07, 0.07, 0.06]
+      corr:
+        - [1.0, 0.0, 0.0, 0.6, -0.9]
+        - [0.0, 1.0, 0.0, 0.0, 0.0]
+        - [0.0, 0.0, 1.0, 0.0, 0.0]
+        - [0.6, 0.0, 0.0, 1.0, -0.6]
+        - [-0.9, 0.0, 0.0, -0.6, 1.0]
+  residuals:
+    - &single_name
+      reference:
+        sigma: 0.25
+        nu: 0.30
+        theta: -0.05
+      v_inf: 0.07840000000000001 # 0.28**2
+      premium: 0.02
+      dynamics:
+        a: [0.993, 0.992, 0.990, 0.983]
+        d: [0.16, 0.08, 0.22, 0.08]
+        corr:
+          - [1.0, 0.0, 0.0, 0.0, -0.7]
+          - [0.0, 1.0, 0.0, 0.0, 0.0]
+          - [0.0, 0.0, 1.0, 0.0, 0.0]
+          - [0.0, 0.0, 0.0, 1.0, -0.4]
+          - [-0.7, 0.0, 0.0, -0.4, 1.0]
+    - *single_name
+    - *single_name
+    - *single_name
+    - *single_name
+    - *single_name
+  beta: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+  scaling:
+    k_exp: 1.0
+    eta_exp: -0.5
+    variance_timescale: 0.5
+    eta_time_shift: 0.02 # Years; zero preserves the original eta power law.
+  grid:
+    moneyness_type: lkft
+    moneyness:
+      start: -0.5
+      stop: 0.5
+      num: 7
+    maturities_months: [1, 2, 3, 6, 9, 12, 18]
+  fft:
+    config: fft_grids/fft_grid_main.yaml
+    quad_epsabs: 2.0e-13
+

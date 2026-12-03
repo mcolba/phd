@@ -1,0 +1,2 @@
+## FFT 
+The grid search in [fft_grid_search](fft_grid_search.py) shows that a fixed grid with maturity dependent alias tollerance and tail decay performs well for varios VGSI parameters. The vega scaled price mean absolute error is bellow 1e-6 for samples with fast, median, and slow tail decay.
