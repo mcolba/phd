@@ -90,8 +90,10 @@ class VGSIFFTParams:
     ``base_grid_size`` is the exact regular-grid length. For aligned grids it is
     the starting length and may grow when target alignment and padding cannot
     otherwise coexist. Fixed decay rates correspond positionally to the engine's
-    configured surface maturities. ``quad_epsabs`` controls the absolute
-    tolerance used by the quadrature fallback for unreliable FFT surface nodes.
+    configured surface maturities. ``state_batch_size`` optionally vectorizes
+    that many state rows inside each ``lax.map`` step. ``quad_epsabs`` controls
+    the absolute tolerance used by the quadrature fallback for unreliable FFT
+    surface nodes.
     """
 
     grid_type: Literal["regular", "aligned"] = "regular"
@@ -101,6 +103,7 @@ class VGSIFFTParams:
     alias_tol: float = 1.0e-8
     tail_rate_cap: float | None = None
     fixed_tail_rates: tuple[float, ...] | None = None
+    state_batch_size: int | None = None
     quad_epsabs: float = 1.0e-13
 
     def __post_init__(self) -> None:
@@ -117,6 +120,13 @@ class VGSIFFTParams:
             alias_tol=self.alias_tol,
             tail_rate=self.tail_rate_cap,
         )
+        if self.state_batch_size is not None and (
+            isinstance(self.state_batch_size, bool)
+            or not isinstance(self.state_batch_size, int)
+            or self.state_batch_size < 1
+        ):
+            msg = "state_batch_size must be a positive integer or None."
+            raise ValueError(msg)
         if isinstance(self.quad_epsabs, bool) or not isinstance(self.quad_epsabs, Real):
             msg = "quad_epsabs must be a positive finite numeric scalar."
             raise TypeError(msg)
@@ -255,7 +265,7 @@ def resolve_fft_tail_rate(rates: FloatArray | float, damping: float, tail_rate: 
     return rate if np.isfinite(rate) else damping
 
 
-@jax.jit
+@partial(jax.jit, static_argnames=("state_batch_size",))
 def _price_tenor(
     grid: JaxFFTCallGrid,
     tau: float,
@@ -263,6 +273,7 @@ def _price_tenor(
     index_laws: jax.Array,
     residual_laws: jax.Array,
     beta: float,
+    state_batch_size: int | None = None,
 ) -> jax.Array:
     """Reuse compilation across grid values, maturities and factor loadings."""
 
@@ -274,10 +285,10 @@ def _price_tenor(
             return fft_call_price_at_grid_targets(cf, 1.0, grid, control)
         return fft_call_price_on_grid(cf, targets, 1.0, grid, control)
 
-    return jax.lax.map(one_state, (index_laws, residual_laws))
+    return jax.lax.map(one_state, (index_laws, residual_laws), batch_size=state_batch_size)
 
 
-@jax.jit
+@partial(jax.jit, static_argnames=("state_batch_size",))
 def _price_maturities(
     grids: JaxFFTCallGrid,
     taus: jax.Array,
@@ -285,10 +296,11 @@ def _price_maturities(
     index_laws: jax.Array,
     residual_laws: jax.Array,
     beta: float,
+    state_batch_size: int | None = None,
 ) -> jax.Array:
     """Batch equal-length maturity grids inside the compiled date scan."""
-    prices = jax.vmap(_price_tenor, in_axes=(0, 0, 0, 1, 1, None))(
-        grids, taus, targets, index_laws, residual_laws, beta
+    prices = jax.vmap(_price_tenor, in_axes=(0, 0, 0, 1, 1, None, None))(
+        grids, taus, targets, index_laws, residual_laws, beta, state_batch_size
     )
     return jnp.swapaxes(prices, 0, 1)
 
@@ -323,7 +335,15 @@ def make_surface_pricers(
         else:
             grid = make_jax_fft_call_grid(targets, replace(regular_fft_params(settings), tail_rate=rate))
             grid_type = "Regular"
-        pricers.append(partial(_price_tenor, grid, float(tau), jnp.asarray(targets)))
+        pricers.append(
+            partial(
+                _price_tenor,
+                grid,
+                float(tau),
+                jnp.asarray(targets),
+                state_batch_size=settings.state_batch_size,
+            )
+        )
         log.info(
             "%s FFT %s tau=%.6g: N=%d, log step=%.6g, frequency cutoff=%.6g, tail rate=%.6g",
             grid_type,
@@ -357,7 +377,13 @@ def make_surface_pricer(
     def price(index_laws: FloatArray, residual_laws: FloatArray, beta: float) -> FloatArray:
         return np.asarray(
             _price_maturities(
-                stacked_grids, taus_jax, targets, jnp.asarray(index_laws), jnp.asarray(residual_laws), beta
+                stacked_grids,
+                taus_jax,
+                targets,
+                jnp.asarray(index_laws),
+                jnp.asarray(residual_laws),
+                beta,
+                settings.state_batch_size,
             )
         )
 

@@ -2,6 +2,7 @@ grid_type: regular
 decay_policy: fixed
 damping: 0.01
 base_grid_size: 32_768
+state_batch_size: 8
 alias_tol: 1.0e-3
 fixed_tail_rates: [
   1.1373,
