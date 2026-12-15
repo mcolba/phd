@@ -22,10 +22,12 @@ SCRIPTS_CONFIG_PATH = Path(__file__).resolve().parents[1] / "config.yaml"
 
 TICKER = "SPX"
 CALIBRATION_ID = "main"
-OVERWRITE_EXISTING = True
-FILE_LOG_LEVEL = logging.WARNING
-STREAM_LOG_LEVEL = logging.WARNING
+DATABASE_PATH = Path(__file__).resolve().parents[2] / "data" / "derived" / "market_data.sqlite"
 CALIB_CONFIG = LinearModelCalibConfig()
+OVERWRITE_EXISTING = True
+
+FILE_LOG_LEVEL = logging.INFO
+STREAM_LOG_LEVEL = logging.WARNING
 
 log = logging.getLogger(__name__)
 
@@ -68,7 +70,7 @@ def main() -> None:
     log.info("Dates to calibrate: %d", len(dates))
 
     config_metadata = asdict(CALIB_CONFIG)
-    with open_initialized_connection() as connection:
+    with open_initialized_connection(DATABASE_PATH) as connection:
         store = LinearModelStore(connection)
         for partition_date in tqdm(dates, desc="Calibrating", unit="date", dynamic_ncols=True):
             calibration_date = dt.datetime.fromisoformat(partition_date).date()
